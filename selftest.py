@@ -1,14 +1,29 @@
 """Offline unit smoke tests. They do not compile OpenWrt."""
 from pathlib import Path
-import subprocess, sys, tempfile
+import subprocess, sys, tempfile, runpy, io, contextlib
+
+def local_test(script,*args,ok=True):
+    old=sys.argv
+    sys.argv=[str(root/script),*map(str,args)]
+    captured=io.StringIO()
+    try:
+        with contextlib.redirect_stdout(captured), contextlib.redirect_stderr(captured):
+            try:
+                runpy.run_path(str(root/script),run_name="__main__")
+                success=True
+            except SystemExit as exc:
+                success=exc.code in (0,None)
+                if not success: captured.write(str(exc.code))
+    finally:
+        sys.argv=old
+    assert success==ok,(script,captured.getvalue())
 root=Path(__file__).resolve().parent
 with tempfile.TemporaryDirectory() as td:
     t=Path(td)
     base=t/'base'; base.write_text('CONFIG_TARGET_mediatek_mt7981=y\nCONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_other=y\nCONFIG_MTK_CHIP_MT7981=y\n')
     cfg=t/'config'
     def run(script,*args,ok=True):
-        p=subprocess.run([sys.executable,str(root/script),*map(str,args)],capture_output=True,text=True)
-        assert (p.returncode==0)==ok,(p.stdout,p.stderr)
+        local_test(script,*args,ok=ok)
     run('configure.py',base,root/'packages.txt',cfg)
     assert 'CONFIG_MTK_CHIP_MT7981=y' in cfg.read_text()
     run('check.py','config',cfg,root/'packages.txt')
@@ -105,8 +120,7 @@ with tempfile.TemporaryDirectory() as td:
     must=t/'must'; must.write_text('bar\n'); exc=t/'exc'; exc.write_text('')
     req=t/'req'; report=t/'report'; new=t/'new'
     def run_merge(*args,ok=True):
-        p=subprocess.run([sys.executable,str(root/'merge-reference.py'),*map(str,args)],capture_output=True,text=True)
-        assert (p.returncode==0)==ok,(p.stdout,p.stderr)
+        local_test('merge-reference.py',*args,ok=ok)
     run_merge('merge',ref,info,must,exc,req,report)
     assert set(req.read_text().split())=={'base-files','foo','bar'}
     new.write_text('kernel - 6.6.2\nbase-files - 2\nfoo - 3\nbar - 1\n')
@@ -114,3 +128,71 @@ with tempfile.TemporaryDirectory() as td:
     exc.write_text('libxyz123\n'); run_merge('compare',ref,new,exc,report)
     exc.write_text('bar\n'); run_merge('merge',ref,info,must,exc,req,report,ok=False)
 print('Reference selection and inventory tests passed.')
+
+# Exclusions must survive both inherited configuration and final dependency resolution.
+with tempfile.TemporaryDirectory() as td:
+    t=Path(td)
+    base=t/'base'; base.write_text('CONFIG_PACKAGE_nikki=y\nCONFIG_PACKAGE_luci-app-travelmate=y\nCONFIG_PACKAGE_luci-i18n-nikki-en=m\n')
+    cfg=t/'config'
+    def policy_run(script,*args,ok=True):
+        local_test(script,*args,ok=ok)
+    policy_run('configure.py',base,root/'packages.txt',cfg)
+    clean=cfg.read_text()
+    for p in ('nikki','luci-app-travelmate','luci-i18n-nikki-en'):
+        assert '# CONFIG_PACKAGE_'+p+' is not set' in clean
+    policy_run('check.py','config',cfg,root/'packages.txt')
+    for p in ('nikki','travelmate','luci-app-nikki','luci-i18n-travelmate-ru','luci-i18n-nikki-en'):
+        for state in ('y','m'):
+            cfg.write_text(clean+'CONFIG_PACKAGE_'+p+'='+state+'\n')
+            policy_run('check.py','config',cfg,root/'packages.txt',ok=False)
+    ref=t/'ref'; ref.write_text('kernel - 6.6.1\nfoo - 1\nnikki - 1\nluci-app-nikki - 1\ntravelmate - 1\nluci-app-travelmate - 1\nluci-i18n-travelmate-ru - 1\n')
+    info=t/'info'; info.write_text('Package: foo\n')
+    must=t/'must'; must.write_text('foo\n'); req=t/'req'; report=t/'report'
+    policy_run('merge-reference.py','merge',ref,info,must,root/'reference-exclusions.txt',req,report)
+    assert req.read_text().split()==['foo']
+    new=t/'new'; new.write_text('kernel - 6.6.2\nfoo - 2\n')
+    policy_run('merge-reference.py','compare',ref,new,root/'reference-exclusions.txt',report)
+    new.write_text(new.read_text()+'luci-i18n-nikki-en - 1\n')
+    policy_run('merge-reference.py','compare',ref,new,root/'reference-exclusions.txt',report,ok=False)
+print('Nikki/Travelmate exclusion tests passed.')
+
+# v4.2: removed themes, traffic counters and Russian localization must not return.
+from package_policy import REMOVED, excluded_service
+with tempfile.TemporaryDirectory() as td:
+    t=Path(td)
+    removed=sorted(REMOVED | {'luci-i18n-base-ru','luci-i18n-amneziawg-ru',
+        'luci-i18n-watchcat-ru','luci-i18n-ssclash-ru','luci-i18n-bandix-en',
+        'luci-i18n-argon-config-zh-cn','luci-i18n-proton2025-fr'})
+    assert all(excluded_service(p) for p in removed)
+    assert not any(excluded_service(p) for p in ('luci-theme-bootstrap','luci-proto-amneziawg','luci-i18n-base-fr','luci-app-statistics'))
+    base=t/'base'; base.write_text('CONFIG_LUCI_LANG_ru=y\nCONFIG_LUCI_LANG_ru_RU=m\n'+''.join('CONFIG_PACKAGE_'+p+'=y\n' for p in removed))
+    cfg=t/'config'; info=t/'info'; info.write_text('Package: luci-i18n-future-ru\n')
+    def run42(script,*args,ok=True):
+        local_test(script,*args,ok=ok)
+    run42('configure.py',base,root/'packages.txt',cfg,info)
+    clean=cfg.read_text()
+    for key in ['CONFIG_LUCI_LANG_ru','CONFIG_LUCI_LANG_ru_RU']+['CONFIG_PACKAGE_'+p for p in removed+['luci-i18n-future-ru']]:
+        assert '# '+key+' is not set' in clean, key
+        for state in ('y','m'):
+            cfg.write_text(clean.replace('# '+key+' is not set',key+'='+state))
+            run42('check.py','config',cfg,root/'packages.txt',ok=False)
+    cfg.write_text(clean); run42('check.py','config',cfg,root/'packages.txt')
+    assert 'CONFIG_PACKAGE_luci-theme-bootstrap=y' in clean
+    ref=t/'ref'; ref.write_text('kernel - 6.6.1\nfoo - 1\n'+''.join(p+' - 1\n' for p in removed))
+    info.write_text('Package: foo\n'); must=t/'must'; must.write_text('foo\n'); req=t/'req'; report=t/'report'; new=t/'new'
+    run42('merge-reference.py','merge',ref,info,must,root/'reference-exclusions.txt',req,report)
+    assert req.read_text().split()==['foo']
+    new.write_text('kernel - 6.6.2\nfoo - 2\n')
+    run42('merge-reference.py','compare',ref,new,root/'reference-exclusions.txt',report)
+    for p in removed+['luci-i18n-future-ru']:
+        new.write_text('kernel - 6.6.2\nfoo - 2\n'+p+' - 1\n')
+        run42('merge-reference.py','compare',ref,new,root/'reference-exclusions.txt',report,ok=False)
+    # Verify an excluded package cannot pass manifest validation either.
+    pkgs=[p for p in (root/'packages.txt').read_text().splitlines() if p and not p.startswith('#')]
+    versions={'luci-app-ssclash':'4.7.1-r1','kmod-amneziawg':'6.6.133.3.1.20261113.02-r1','amneziawg-tools':'3.1.20260812-r1','luci-proto-amneziawg':'3.1.1-r1','luci-app-fancontrol':'1.0-r1'}
+    proof=t/'proof'; proof.write_text(json.dumps({'version':'1.0-r1','source':'package/luci-app-fancontrol/Makefile','commit':'a'*40}))
+    manifest=''.join(f'{p} - {versions.get(p,"1.0-r1")}\n' for p in pkgs)
+    new.write_text(manifest); run42('check.py','manifest',new,root/'packages.txt',proof)
+    for p in removed+['luci-i18n-future-ru']:
+        new.write_text(manifest+p+' - 1\n'); run42('check.py','manifest',new,root/'packages.txt',proof,ok=False)
+print('v4.2 theme, traffic and localization exclusion tests passed.')

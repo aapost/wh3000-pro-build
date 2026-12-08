@@ -1,2 +1,27 @@
-# Empty by default. List exact old package names only after reviewing diagnostics.
-# Old binaries and kernel modules are never copied. All available packages are rebuilt.
+# Exact excluded names from the inspected USB reference manifest.
+bandix
+luci-app-argon-config
+luci-app-bandix
+luci-app-nikki
+luci-app-travelmate
+luci-app-wrtbwmon
+luci-i18n-3ginfo-lite-ru
+luci-i18n-amneziawg-ru
+luci-i18n-argon-config-ru
+luci-i18n-bandix-ru
+luci-i18n-base-ru
+luci-i18n-dashboard-ru
+luci-i18n-firewall-ru
+luci-i18n-modemband-ru
+luci-i18n-nft-qos-ru
+luci-i18n-package-manager-ru
+luci-i18n-sms-tool-js-ru
+luci-i18n-travelmate-ru
+luci-i18n-ttyd-ru
+luci-i18n-uhttpd-ru
+luci-i18n-wifischedule-ru
+luci-theme-argon
+luci-theme-proton2025
+nikki
+travelmate
+wrtbwmon

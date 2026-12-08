@@ -1,6 +1,8 @@
-import sys
+import sys, re
 from pathlib import Path
-base, pkgs, dest = map(Path, sys.argv[1:])
+from package_policy import excluded_service, excluded_symbol, REMOVED
+base, pkgs, dest = map(Path, sys.argv[1:4])
+metadata = Path(sys.argv[4]) if len(sys.argv) > 4 else None
 # Preserve vendor driver knobs; regenerate all target selectors.
 settings = {}
 for line in base.read_text().splitlines():
@@ -22,7 +24,8 @@ settings.update({
     'CONFIG_TARGET_PER_DEVICE_ROOTFS': 'y',
     'CONFIG_TARGET_ROOTFS_SQUASHFS': 'y',
     'CONFIG_TARGET_ROOTFS_INITRAMFS': 'y',
-    'CONFIG_LUCI_LANG_ru': 'y',
+    'CONFIG_LUCI_LANG_ru': 'n',
+    'CONFIG_LUCI_LANG_ru_RU': 'n',
     'CONFIG_PACKAGE_luci-app-ssclash_Nftables_Transparent_Proxy': 'y',
     'CONFIG_PACKAGE_luci-app-ssclash_Iptables_Transparent_Proxy': 'n',
     'CONFIG_PACKAGE_firewall': 'n',
@@ -36,4 +39,15 @@ for p in pkgs.read_text().splitlines():
     p = p.strip()
     if p and not p.startswith('#'):
         settings['CONFIG_PACKAGE_' + p] = 'y'
+# Override inherited defconfig settings and any newly enabled translation.
+for key in list(settings):
+    if excluded_symbol(key):
+        settings[key] = 'n'
+# Disable known names and all excluded recipes advertised by current feeds.
+known = set(REMOVED)
+if metadata is not None:
+    known.update(re.findall(r'^Package: ([^\s]+)', metadata.read_text(), re.M))
+for name in sorted(known):
+    if excluded_service(name):
+        settings['CONFIG_PACKAGE_' + name] = 'n'
 dest.write_text(''.join(f'# {k} is not set\n' if v == 'n' else f'{k}={v}\n' for k,v in settings.items()))

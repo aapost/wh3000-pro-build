@@ -68,7 +68,7 @@ make prepare-tmpinfo 2>&1 | tee "$OUT/metadata.log"
 python3 "$HERE/merge-reference.py" merge "$REFERENCE/reference.manifest" tmp/.packageinfo "$HERE/packages.txt" "$HERE/reference-exclusions.txt" "$OUT/merged-packages.txt" "$OUT/reference-merge.json"
 REQUESTED="$OUT/merged-packages.txt"
 # Retain vendor MT7981 driver settings; correct stale target/profile selectors.
-python3 "$HERE/configure.py" defconfig/mt7981-ax3000.config "$REQUESTED" .config
+python3 "$HERE/configure.py" defconfig/mt7981-ax3000.config "$REQUESTED" .config tmp/.packageinfo
 cp .config "$OUT/requested.config"
 mkdir -p files
 cp -a "$HERE/overlay/." files/
