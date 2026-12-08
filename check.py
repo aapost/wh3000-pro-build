@@ -1,6 +1,6 @@
 import sys, re, json
 from pathlib import Path
-from package_policy import excluded_service, excluded_symbol
+from package_policy import excluded_service, excluded_symbol, installed_name_present
 mode, file, pkgs, *proof = sys.argv[1:]
 required = [p.strip() for p in Path(pkgs).read_text().splitlines() if p.strip() and not p.startswith('#')]
 lines = Path(file).read_text().splitlines()
@@ -17,7 +17,7 @@ else:
     for l in lines:
         if ' - ' in l:
             p,v=l.split(' - ',1); versions[p.strip()]=v.strip()
-    missing = [p for p in required if p not in versions]
+    missing = [p for p in required if not installed_name_present(p, versions)]
     bad = [p for p in ('luci-app-ssclash-go','kmod-mt7915e','kmod-mt7981-firmware','mt7981-wo-firmware','firewall') if p in versions]
     bad += [p for p in versions if excluded_service(p)]
     for p,v in {'luci-app-ssclash':'4.7.1','kmod-amneziawg':'3.1.20261113.02','amneziawg-tools':'3.1.20260812','luci-proto-amneziawg':'3.1.1'}.items():

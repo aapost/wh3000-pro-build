@@ -196,3 +196,47 @@ with tempfile.TemporaryDirectory() as td:
     for p in removed+['luci-i18n-future-ru']:
         new.write_text(manifest+p+' - 1\n'); run42('check.py','manifest',new,root/'packages.txt',proof,ok=False)
 print('v4.2 theme, traffic and localization exclusion tests passed.')
+
+# v4.3: modem exclusions and exact jansson recipe/manifest mapping.
+with tempfile.TemporaryDirectory() as td:
+    t=Path(td)
+    banned=['atinout','lpac','luci-app-epm','modemmanager','luci-proto-modemmanager',
+        'xmm-modem','luci-proto-xmm','luci-proto-quectel','quectel-CM-5G',
+        'kmod-usb-net-qmi-wwan-quectel','luci-proto-ncm','luci-app-3ginfo-lite',
+        'luci-app-modemband','luci-i18n-sms-tool-js-ru','luci-i18n-quectel-en']
+    keep=['luci-proto-qmi','luci-proto-mbim','uqmi','umbim','wwan',
+        'kmod-usb-net-qmi-wwan','kmod-usb-net-cdc-mbim','luci-proto-ppp','sms-tool','luci-app-sms-tool-js']
+    assert all(excluded_service(p) for p in banned)
+    assert not any(excluded_service(p) for p in keep)
+    ref=t/'ref'; ref.write_text('kernel - 6.6.1\njansson4 - 2.14-r3\n'+''.join(p+' - 1\n' for p in banned+keep))
+    info=t/'info'; info.write_text('Package: jansson\n'+''.join('Package: '+p+'\n' for p in keep))
+    must=t/'must'; must.write_text('\n'.join(keep)+'\n')
+    req=t/'req'; report=t/'report'; new=t/'new'
+    local_test('merge-reference.py','merge',ref,info,must,root/'reference-exclusions.txt',req,report)
+    assert set(req.read_text().split())==set(keep+['jansson'])
+    assert json.loads(report.read_text())['recipe_aliases']=={'jansson4':'jansson'}
+    new.write_text('kernel - 6.6.2\njansson4 - 2.14-r4\n'+''.join(p+' - 1\n' for p in keep))
+    local_test('merge-reference.py','compare',ref,new,root/'reference-exclusions.txt',report)
+    from package_policy import installed_name_present
+    assert installed_name_present('jansson',{'jansson4':'2.14-r4'})
+    assert not installed_name_present('jansson',{'jansson5':'2.15-r1'})
+    info.write_text(info.read_text().replace('Package: jansson\n',''))
+    local_test('merge-reference.py','merge',ref,info,must,root/'reference-exclusions.txt',req,report,ok=False)
+    base=t/'base'; base.write_text(''.join('CONFIG_PACKAGE_'+p+'=y\n' for p in banned))
+    cfg=t/'config'
+    local_test('configure.py',base,root/'packages.txt',cfg)
+    clean=cfg.read_text()
+    for p in banned:
+        assert '# CONFIG_PACKAGE_'+p+' is not set' in clean
+        cfg.write_text(clean.replace('# CONFIG_PACKAGE_'+p+' is not set','CONFIG_PACKAGE_'+p+'=y'))
+        local_test('check.py','config',cfg,root/'packages.txt',ok=False)
+    cfg.write_text(clean)
+    local_test('check.py','config',cfg,root/'packages.txt')
+print('v4.3 modem policy and jansson alias tests passed.')
+
+# v4.4: keep SMS tools mandatory, but Russian localization stays excluded.
+assert {'sms-tool','luci-app-sms-tool-js'} <= set((root/'packages.txt').read_text().splitlines())
+assert not excluded_service('sms-tool')
+assert not excluded_service('luci-app-sms-tool-js')
+assert excluded_service('luci-i18n-sms-tool-js-ru')
+print('v4.4 SMS restoration tests passed.')

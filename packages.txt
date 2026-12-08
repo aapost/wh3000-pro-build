@@ -43,3 +43,5 @@ collectd-mod-interface
 luci-app-ssclash
 curl
 ca-bundle
+sms-tool
+luci-app-sms-tool-js
