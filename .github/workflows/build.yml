@@ -1,0 +1,116 @@
+name: WH3000 Pro eMMC - fildunsky reference v4
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'discover, configure, or full build'
+        type: choice
+        options: [discover, configure, build]
+        default: discover
+      family:
+        description: 'Reference firmware family'
+        type: choice
+        options: [usb, home]
+        default: usb
+      reference_commit:
+        description: 'Full fildunsky SHA from reference-lock.json (required after discover)'
+        default: ''
+      reference_path:
+        description: 'Exact firmware path from reference-lock.json (required after discover)'
+        default: ''
+      base_ref:
+        description: 'PadavanOnly branch or SHA; pin SHA after configure'
+        default: 'openwrt-24.10-6.6'
+      awg_ref:
+        description: '2Grey AWG branch or SHA; pin SHA after configure'
+        default: 'master'
+      fan_reviewed:
+        description: 'Reference and native fan source reviewed; required for full build'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline smoke tests
+        run: python3 selftest.py
+      - name: Validate inputs
+        env:
+          MODE: ${{ inputs.mode }}
+          REF_COMMIT: ${{ inputs.reference_commit }}
+          REF_PATH: ${{ inputs.reference_path }}
+          BASE_REF: ${{ inputs.base_ref }}
+          AWG_REF: ${{ inputs.awg_ref }}
+          FAN_REVIEWED: ${{ inputs.fan_reviewed }}
+        run: |
+          if [[ $MODE != discover ]]; then
+            [[ $REF_COMMIT =~ ^[0-9a-f]{40}$ && -n $REF_PATH ]] || { echo 'Run discover first and copy the exact reference lock'; exit 1; }
+          fi
+          if [[ $MODE == build ]]; then
+            [[ $FAN_REVIEWED == true && $BASE_REF =~ ^[0-9a-f]{40}$ && $AWG_REF =~ ^[0-9a-f]{40}$ ]] || { echo 'Review fan source and pin base/AWG SHAs from configure diagnostics'; exit 1; }
+          fi
+      - name: Disk space
+        if: inputs.mode != 'discover'
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+          df -h
+          free -h
+      - name: Reference inspection dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y squashfs-tools u-boot-tools device-tree-compiler
+      - name: Acquire and inspect reference image
+        env:
+          FAMILY: ${{ inputs.family }}
+          REF_COMMIT: ${{ inputs.reference_commit }}
+          REF_PATH: ${{ inputs.reference_path }}
+        run: |
+          mkdir -p output/reference
+          python3 baseline.py acquire --family "$FAMILY" --commit "$REF_COMMIT" --path "$REF_PATH" --out output/reference --work work-reference
+      - name: Build dependencies
+        if: inputs.mode != 'discover'
+        run: bash install-deps.sh
+      - name: Resolve or build
+        if: inputs.mode != 'discover'
+        env:
+          BASE_REF: ${{ inputs.base_ref }}
+          AWG_REF: ${{ inputs.awg_ref }}
+          CONFIG_ONLY: ${{ inputs.mode == 'configure' && '1' || '0' }}
+          JOBS: '2'
+        run: bash build.sh
+      - name: Configuration and reference diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: WH3000-Pro-build-diagnostics
+          path: |
+            output/reference/
+            output/new-image-audit/
+            output/*.log
+            output/*.config
+            output/*.json
+            output/*.txt
+            output/*.diff
+            output/*.manifest
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Firmware (not hardware tested)
+        if: success() && inputs.mode == 'build'
+        uses: actions/upload-artifact@v4
+        with:
+          name: WH3000-Pro-eMMC-firmware
+          path: output/firmware/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Unverified candidate for diagnosis only
+        if: failure() && inputs.mode == 'build'
+        uses: actions/upload-artifact@v4
+        with:
+          name: WH3000-Pro-UNVERIFIED-do-not-flash
+          path: output/candidate/
+          if-no-files-found: ignore
+          retention-days: 7

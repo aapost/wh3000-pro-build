@@ -1,0 +1,25 @@
+#!/bin/sh
+set -eu
+board=$(cat /tmp/sysinfo/board_name 2>/dev/null || true)
+[ "$board" = 'huasifei,wh3000-pro' ] || { echo "Unsupported board: $board" >&2; exit 1; }
+case "${1:-status}" in
+ status)
+  for z in /sys/class/thermal/thermal_zone*; do
+   [ -r "$z/temp" ] || continue
+   printf '%s: ' "$(cat "$z/type")"; awk '{printf "%.1f C\n", $1/1000}' "$z/temp"
+  done
+  for h in /sys/class/hwmon/hwmon*; do
+   [ -r "$h/name" ] || continue
+   printf '%s (%s)\n' "$h" "$(cat "$h/name")"
+   for f in "$h"/pwm1 "$h"/fan1_input; do [ ! -r "$f" ] || printf '  %s: %s\n' "${f##*/}" "$(cat "$f")"; done
+  done
+  for f in /sys/class/gpio/modem_power/value /sys/class/gpio/modem-power/value; do [ ! -r "$f" ] || printf 'modem power: %s\n' "$(cat "$f")"; done
+  ;;
+ modem-on|modem-off)
+  val=0; [ "$1" != modem-on ] || val=1
+  for f in /sys/class/gpio/modem_power/value /sys/class/gpio/modem-power/value; do
+   if [ -w "$f" ]; then printf '%s\n' "$val" > "$f"; exit 0; fi
+  done
+  echo 'No exported modem power GPIO found; do not guess GPIO number.' >&2; exit 1;;
+ *) echo 'Usage: wh3000-hw status|modem-on|modem-off' >&2; exit 2;;
+esac

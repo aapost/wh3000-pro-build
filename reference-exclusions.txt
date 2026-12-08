@@ -1,0 +1,2 @@
+# Empty by default. List exact old package names only after reviewing diagnostics.
+# Old binaries and kernel modules are never copied. All available packages are rebuilt.

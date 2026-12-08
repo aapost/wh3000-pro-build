@@ -1,0 +1,11 @@
+#!/bin/sh
+uci -q set luci.main.lang=ru && uci -q commit luci
+# Do not auto-start proxy or reconnect watchdog before user configuration.
+[ ! -x /etc/init.d/clash ] || /etc/init.d/clash disable
+[ ! -x /etc/init.d/watchcat ] || /etc/init.d/watchcat disable
+# Keep native Fancontrol and kernel thermal policy untouched.
+# Disable standard firewall flow offload until VPN/proxy testing.
+uci -q set firewall.@defaults[0].flow_offloading=0
+uci -q set firewall.@defaults[0].flow_offloading_hw=0
+uci -q commit firewall
+exit 0
