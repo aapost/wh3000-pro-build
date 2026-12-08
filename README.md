@@ -1,4 +1,4 @@
-# WH3000 Pro eMMC — PadavanOnly / fildunsky reference v4.4
+# WH3000 Pro eMMC — PadavanOnly / fildunsky reference v4.5
 
 Это сценарий пересборки, а не готовый BIN. Используется актуальный код PadavanOnly `openwrt-24.10-6.6` и список установленных пакетов из выбранного эталонного образа fildunsky. Никакие бинарники, модули ядра, DTB, пользовательские настройки, пароли или скрипты из эталонной прошивки не устанавливаются автоматически. Полное совпадение исходной конфигурации и тепловой политики пока не подтверждено.
 
@@ -19,7 +19,7 @@
 cd /c/wh3000-build
 rm -f prepare-fan.py audit-fildunsky.sh
 git add -A
-git commit -m "WH3000 reference-based PadavanOnly v4.4"
+git commit -m "WH3000 reference-based PadavanOnly v4.5"
 git push origin main
 ```
 
@@ -28,14 +28,14 @@ git push origin main
 ```bash
 git init -b main
 git add .
-git commit -m "WH3000 reference-based PadavanOnly v4.4"
+git commit -m "WH3000 reference-based PadavanOnly v4.5"
 git remote add origin https://github.com/aapost/wh3000-pro-build.git
 git push -u origin main
 ```
 
 ## 2. Этап discover — получение точного эталона
 
-Открой https://github.com/aapost/wh3000-pro-build/actions и выбери `WH3000 Pro eMMC - fildunsky reference v4.4` → Run workflow.
+Открой https://github.com/aapost/wh3000-pro-build/actions и выбери `WH3000 Pro eMMC - fildunsky reference v4.5` → Run workflow.
 
 - mode: `discover`
 - family: `usb` (или `home`, если именно такой образ был установлен)
@@ -62,7 +62,7 @@ git push -u origin main
 
 Повтори Run workflow, mode `configure`, family как в первом запуске, скопируй точные `commit` и `path` из `reference-lock.json` в `reference_commit`, `reference_path`. Остальные параметры оставь по умолчанию, `fan_reviewed` не требуется.
 
-Сценарий загрузит текущий PadavanOnly и AWG, запишет SHA исходников и feeds, сопоставит пакетный список эталона с доступными рецептами, добавит ранее согласованные пакеты и выполнит `make defconfig`. Неизвестные/несовместимые пакеты не удаляются молча: нужно изучить `reference-merge.json` и журнал. `reference-exclusions.txt` содержит 51 точное имён из проверенного эталона USB: Nikki, Travelmate, Argon (включая настройки темы), Proton2025, Bandix, WRTBWMon и все русские языковые пакеты LuCI, а также eSIM (lpac/EPM), atinout, XMM, ModemManager, Quectel/Fibocom, NCM/3G, дополнительные утилиты QMI/MBIM, приложения 3GInfo/Modemband и связанные специализированные драйверы. Политика также запрещает их переводы и любые новые русские пакеты LuCI, проверяет CONFIG_LUCI_LANG_ru и итоговые .config/manifest. Встроенные в сами приложения строки переводов не переписываются. Bootstrap остаётся, язык по умолчанию английский. В него можно внести только точные имена подтверждённых устаревших/заменённых пакетов эталона; обязательные пакеты исключить нельзя. Для jansson4 используется рецепт jansson, если точное имя jansson4 отсутствует; итоговый manifest должен сохранить jansson4. ABI-версии библиотек могут отличаться, это дополнительно контролируется в финальном сравнении; при изменении имени требуется явное решение. Известные циклические зависимости Kconfig обрабатываются только для невыбранных рецептов, остальные ошибки останавливают сборку.
+Сценарий загрузит текущий PadavanOnly и AWG, запишет SHA исходников и feeds, сопоставит пакетный список эталона с доступными рецептами, добавит ранее согласованные пакеты и выполнит `make defconfig`. Неизвестные/несовместимые пакеты не удаляются молча: нужно изучить `reference-merge.json` и журнал. `reference-exclusions.txt` содержит 50 точных имён из проверенного эталона USB: Nikki, Travelmate, Argon (включая настройки темы), Proton2025, Bandix, WRTBWMon и все русские языковые пакеты LuCI, а также eSIM (lpac/EPM), atinout, XMM, ModemManager, Quectel/Fibocom, NCM/3G, дополнительные утилиты QMI/MBIM, приложения 3GInfo/Modemband и связанные специализированные драйверы. Политика также запрещает их переводы и любые новые русские пакеты LuCI, проверяет CONFIG_LUCI_LANG_ru и итоговые .config/manifest. Встроенные в сами приложения строки переводов не переписываются. Bootstrap остаётся, язык по умолчанию английский. В него можно внести только точные имена подтверждённых устаревших/заменённых пакетов эталона; обязательные пакеты исключить нельзя. Для jansson4 используется рецепт jansson, если точное имя jansson4 отсутствует; итоговый manifest должен сохранить jansson4. ABI-версии библиотек могут отличаться, это дополнительно контролируется в финальном сравнении; при изменении имени требуется явное решение. Известные циклические зависимости Kconfig обрабатываются только для невыбранных рецептов, остальные ошибки останавливают сборку.
 
 После завершения скачай `WH3000-Pro-build-diagnostics` и пришли его для анализа Fancontrol. Важные файлы: `native-fan-source.log`, `fancontrol-source.json`, `reference/fan/`, `reference/fit-*.dts`, `resolved.config`, `reference-merge.json`, `source-lock.txt`.
 
@@ -98,7 +98,7 @@ sysupgrade -n /tmp/firmware.bin
 
 Состав эталона USB подтверждён полученным диагностическим архивом discover. Локальные тесты скриптов не заменяют реальный configure и компиляцию на GitHub. Идентичность охлаждения актуальной сборки и аппаратная совместимость ещё не подтверждены. Это не побитовая копия эталона.
 
-## Изменения v4.4 (QMI / MBIM)
+## Изменения v4.5 (QMI / MBIM)
 
 - Только штатные сотовые протоколы `luci-proto-qmi` и `luci-proto-mbim` с `uqmi`, `umbim`, `kmod-usb-net-qmi-wwan`, `kmod-usb-net-cdc-mbim`.
 - Сохранены общие USB, serial, WWAN, Ethernet-драйверы и PPPoE для проводного WAN. Общие библиотеки libqmi/libmbim не запрещаются.
@@ -107,8 +107,16 @@ sysupgrade -n /tmp/firmware.bin
 - Сохранены расширенные диагностические журналы v4.2.1. При ошибке зависимостей не переходить к build, прислать diagnostics.
 - Локальные тесты не заменяют реальную проверку upstream на GitHub Actions.
 
-## SMS в v4.4
+## SMS в v4.5
 
 - Возвращены обязательные пакеты `sms-tool` и `luci-app-sms-tool-js` из эталона. Русский перевод `luci-i18n-sms-tool-js-ru` остаётся исключённым.
 - Для SMS нужен доступный AT-порт модема; настрой его в LuCI после установки. ModemManager, atinout и специализированные протоколы остаются исключёнными.
 - Повтори режим configure с прежними параметрами. Если новые feeds требуют запрещённых зависимостей, проверка остановится.
+
+## Исправление v4.5
+
+В диагностике v4.4 `luci-app-sms-tool-js` версии 2.0.29-r20250609 требует `comgt` (0.32-r36), который в свою очередь требует `chat`. Поэтому возвращён `comgt`, он обязателен для SMS; `chat` подтягивается зависимостью. `luci-proto-3g`, `comgt-ncm`, `comgt-directip`, `luci-proto-xmm`, ModemManager, eSIM и другие предыдущие исключения остаются запрещёнными. В стандартном пакете comgt могут присутствовать вспомогательные скрипты 3G netifd/hotplug; рецепт не меняем, отдельный интерфейс LuCI 3G не включаем. Подключение сотового WAN настраивается только через QMI/MBIM.
+
+В журнал `native-fan-source.log` добавлены файлы штатного `package/fancontrol`, если они присутствуют в текущих исходниках. Охлаждение не изменялось. Метаданные сохраняются до проверки конфигурации, чтобы не потерять их при ошибке.
+
+Повторить configure, не build. Для воспроизведения предыдущего запуска можно указать base_ref=ec9ef10efc65da1e6d1de4e2c043c0e13d08eed8 и awg_ref=d47144d8be1cb8cd387464d46461cfa87f2127d5; feeds по-прежнему разрешаются заново.

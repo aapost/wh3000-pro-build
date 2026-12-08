@@ -45,9 +45,16 @@ git ls-files --error-unmatch package/luci-app-fancontrol/Makefile >/dev/null
 test -f package/luci-app-fancontrol/Makefile
 # Record native package implementation and thermal references for comparison.
 {
-  git log -1 --format='%H %s' -- package/luci-app-fancontrol
-  git ls-files package/luci-app-fancontrol
-  git grep -n -I -E 'hwmon|pwm1|thermal|cooling|fancontrol' -- package/luci-app-fancontrol "$DTS" || true
+  git log -1 --format='%H %s' -- package/luci-app-fancontrol package/fancontrol
+  git ls-files package/luci-app-fancontrol package/fancontrol
+  git grep -n -I -E 'hwmon|pwm1|thermal|cooling|fancontrol' -- package/luci-app-fancontrol package/fancontrol "$DTS" || true
+  # Record actual native daemon recipe and text configuration/service files.
+  for f in package/fancontrol/Makefile package/fancontrol/files/*; do
+    if [[ -f "$f" ]] && grep -Iq . "$f"; then
+      printf '\n===== %s =====\n' "$f"
+      cat "$f"
+    fi
+  done
 } > "$OUT/native-fan-source.log"
 ./scripts/feeds update -a
 ./scripts/feeds install -a
@@ -94,9 +101,9 @@ if grep -Ei '(^|[[:space:]:])error:' "$OUT/defconfig.log"; then
   exit 1
 fi
 cp .config "$OUT/resolved.config"
-git diff --exit-code -- target/linux/mediatek package/luci-app-fancontrol
-python3 "$HERE/check.py" config .config "$REQUESTED"
+git diff --exit-code -- target/linux/mediatek package/luci-app-fancontrol package/fancontrol
 cp tmp/.packageinfo "$OUT/resolved-packageinfo.txt"
+python3 "$HERE/check.py" config .config "$REQUESTED"
 python3 "$HERE/verify-fan-source.py" tmp/.packageinfo "$OUT/source-lock.txt" "$OUT/fancontrol-source.json"
 # Optional configure-only mode for quick diagnostics.
 if [[ ${CONFIG_ONLY:-0} == 1 ]]; then exit 0; fi

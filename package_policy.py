@@ -9,13 +9,14 @@ REMOVED = frozenset({'nikki', 'travelmate', 'bandix', 'wrtbwmon',
     'modemmanager', 'luci-proto-modemmanager', 'luci-app-modemmanager',
     'xmm-modem', 'luci-proto-xmm', 'luci-proto-quectel',
     'quectel-cm', 'quectel-CM-5G', 'kmod-usb-net-qmi-wwan-quectel',
-    'kmod-usb-net-qmi-wwan-fibocom', 'luci-proto-ncm', 'comgt-ncm', 'comgt',
+    'kmod-usb-net-qmi-wwan-fibocom', 'luci-proto-ncm', 'comgt-ncm', 'comgt-directip',
     'luci-proto-3g', 'luci-proto-wwan', 'luci-proto-wwand',
     'luci-app-3ginfo-lite', '3ginfo-lite', 'luci-app-modemband', 'modemband',
     'luci-app-atinout',
     'qmi-utils', 'mbim-utils', 'pcscd', 'libpcsclite',
     'kmod-usb-net-huawei-cdc-ncm', 'kmod-usb-net-sierrawireless',
     'kmod-usb-serial-sierrawireless'})
+# comgt is required by luci-app-sms-tool-js; do not ban the shared utility.
 # Do not exclude common USB/serial/WWAN drivers, standard QMI/MBIM,
 # shared libqmi/libmbim libraries, or PPPoE for wired WAN.
 _MODEM_NAMES = re.compile(r'(?:quectel|fibocom|modemmanager|(?:^|[-_])(?:lpac|esim|xmm|atinout)(?:$|[-_]))', re.I)

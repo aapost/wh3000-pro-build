@@ -1,7 +1,6 @@
 # Exact excluded names from the inspected USB reference manifest.
 atinout
 bandix
-comgt
 comgt-ncm
 kmod-usb-net-huawei-cdc-ncm
 kmod-usb-net-qmi-wwan-fibocom

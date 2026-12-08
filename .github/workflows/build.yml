@@ -1,4 +1,4 @@
-name: WH3000 Pro eMMC - fildunsky reference v4.4 QMI-MBIM SMS
+name: WH3000 Pro eMMC - fildunsky reference v4.5 QMI-MBIM SMS
 on:
   workflow_dispatch:
     inputs:

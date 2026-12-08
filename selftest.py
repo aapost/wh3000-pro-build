@@ -203,9 +203,10 @@ with tempfile.TemporaryDirectory() as td:
     banned=['atinout','lpac','luci-app-epm','modemmanager','luci-proto-modemmanager',
         'xmm-modem','luci-proto-xmm','luci-proto-quectel','quectel-CM-5G',
         'kmod-usb-net-qmi-wwan-quectel','luci-proto-ncm','luci-app-3ginfo-lite',
-        'luci-app-modemband','luci-i18n-sms-tool-js-ru','luci-i18n-quectel-en']
+        'luci-app-modemband','luci-i18n-sms-tool-js-ru','luci-i18n-quectel-en',
+        'comgt-ncm','comgt-directip','luci-proto-3g']
     keep=['luci-proto-qmi','luci-proto-mbim','uqmi','umbim','wwan',
-        'kmod-usb-net-qmi-wwan','kmod-usb-net-cdc-mbim','luci-proto-ppp','sms-tool','luci-app-sms-tool-js']
+        'kmod-usb-net-qmi-wwan','kmod-usb-net-cdc-mbim','luci-proto-ppp','sms-tool','luci-app-sms-tool-js','comgt']
     assert all(excluded_service(p) for p in banned)
     assert not any(excluded_service(p) for p in keep)
     ref=t/'ref'; ref.write_text('kernel - 6.6.1\njansson4 - 2.14-r3\n'+''.join(p+' - 1\n' for p in banned+keep))
@@ -240,3 +241,11 @@ assert not excluded_service('sms-tool')
 assert not excluded_service('luci-app-sms-tool-js')
 assert excluded_service('luci-i18n-sms-tool-js-ru')
 print('v4.4 SMS restoration tests passed.')
+
+# v4.5 regression: actual SMS LuCI dependency seen in v4.4 diagnostics.
+assert 'comgt' in (root/'packages.txt').read_text().splitlines()
+assert 'comgt' not in (root/'reference-exclusions.txt').read_text().splitlines()
+assert not excluded_service('comgt')
+assert not excluded_service('chat')
+assert all(excluded_service(p) for p in ('comgt-ncm','comgt-directip','luci-proto-3g'))
+print('v4.5 SMS comgt dependency regression passed.')
