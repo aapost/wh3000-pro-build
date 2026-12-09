@@ -281,3 +281,39 @@ with tempfile.TemporaryDirectory() as td:
     cfg.write_text(clean)
     local_test('check.py','config',cfg,root/'packages.txt')
 print('v4.6 nano collision and libruby ABI regression tests passed.')
+
+# v4.7: post-build regression. Actual embedded manifest, not target-wide filename.
+with tempfile.TemporaryDirectory() as td:
+    import json
+    t=Path(td)
+    dest=t/'dest'; old=t/'old'; new=t/'new'; out=t/'out'
+    for p in (dest,old,new,out): p.mkdir()
+    embedded=new/'reference.manifest'
+    embedded.write_text('kernel - 6.6.133-r1\nfoo - 2\n')
+    general=dest/'immortalwrt-mediatek-filogic.manifest'
+    general.write_text('kernel - 6.6.133-r1\nbar - 1\n')
+    for p in (old,new):
+        (p/'fit-1.dts').write_text('/dts-v1/;\n/ {};\n')
+        for f in ('fan/etc/config/fancontrol','fan/etc/init.d/fancontrol'):
+            path=p/f; path.parent.mkdir(parents=True,exist_ok=True); path.write_text('test\n')
+    local_test('audit-output.py',dest,embedded,old,new,out)
+    report=json.loads((out/'manifest-audit.json').read_text())
+    assert report['image_package_count']==2
+    assert report['upstream_manifests'][0]['only_in_image']==['foo']
+    assert report['upstream_manifests'][0]['only_in_upstream']==['bar']
+    general.unlink()
+    local_test('audit-output.py',dest,embedded,old,new,out)
+    assert json.loads((out/'manifest-audit.json').read_text())['upstream_manifests']==[]
+    (new/'fit-1.dts').unlink()
+    local_test('audit-output.py',dest,embedded,old,new,out,ok=False)
+    # Candidate must be saved independently of missing manifest and audit failure.
+    good=dest/'immortalwrt-mediatek-filogic-huasifei_wh3000-pro-squashfs-sysupgrade.bin'
+    wrong=dest/'immortalwrt-mediatek-filogic-huasifei_wh3000-pro-nand-squashfs-sysupgrade.bin'
+    good.write_bytes(b'candidate fixture'); wrong.write_bytes(b'wrong board')
+    subprocess.run(['bash',str(root/'save-candidate.sh'),str(dest),str(out)],check=True)
+    assert (out/'candidate'/good.name).read_bytes()==good.read_bytes()
+    assert not (out/'candidate'/wrong.name).exists()
+    assert (out/'candidate/DO-NOT-FLASH.txt').is_file()
+    assert good.name in (out/'candidate/SHA256SUMS').read_text()
+    subprocess.run(['bash',str(root/'save-candidate.sh'),str(dest),str(out)],check=True)
+print('v4.7 embedded manifest and candidate recovery regression tests passed.')

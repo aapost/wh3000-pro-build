@@ -1,4 +1,4 @@
-# WH3000 Pro eMMC — PadavanOnly / fildunsky reference v4.6
+# WH3000 Pro eMMC — PadavanOnly / fildunsky reference v4.7
 
 Это сценарий пересборки, а не готовый BIN. Используется актуальный код PadavanOnly `openwrt-24.10-6.6` и список установленных пакетов из выбранного эталонного образа fildunsky. Никакие бинарники, модули ядра, DTB, пользовательские настройки, пароли или скрипты из эталонной прошивки не устанавливаются автоматически. Полное совпадение исходной конфигурации и тепловой политики пока не подтверждено.
 
@@ -19,7 +19,7 @@
 cd /c/wh3000-build
 rm -f prepare-fan.py audit-fildunsky.sh
 git add -A
-git commit -m "WH3000 reference-based PadavanOnly v4.6"
+git commit -m "WH3000 reference-based PadavanOnly v4.7"
 git push origin main
 ```
 
@@ -28,14 +28,14 @@ git push origin main
 ```bash
 git init -b main
 git add .
-git commit -m "WH3000 reference-based PadavanOnly v4.6"
+git commit -m "WH3000 reference-based PadavanOnly v4.7"
 git remote add origin https://github.com/aapost/wh3000-pro-build.git
 git push -u origin main
 ```
 
 ## 2. Этап discover — получение точного эталона
 
-Открой https://github.com/aapost/wh3000-pro-build/actions и выбери `WH3000 Pro eMMC - fildunsky reference v4.6` → Run workflow.
+Открой https://github.com/aapost/wh3000-pro-build/actions и выбери `WH3000 Pro eMMC - fildunsky reference v4.7` → Run workflow.
 
 - mode: `discover`
 - family: `usb` (или `home`, если именно такой образ был установлен)
@@ -121,10 +121,21 @@ sysupgrade -n /tmp/firmware.bin
 
 Повторить configure, не build. Для воспроизведения предыдущего запуска можно указать base_ref=ec9ef10efc65da1e6d1de4e2c043c0e13d08eed8 и awg_ref=d47144d8be1cb8cd387464d46461cfa87f2127d5; feeds по-прежнему разрешаются заново.
 
-## Исправление v4.6
+## Исправление v4.6 (сохранено)
 
 - Оставлен nano-full, как в USB-эталоне fildunsky. Обычный nano и nano-plus запрещены в .config и manifest: конфликт /usr/bin/nano при package/install.
 - Восстановление libruby3.3 через рецепт libruby с проверкой ABI 3.3 по метаданным и проверкой установленного имени в финальном manifest.
 - Остальные исключения, драйверы и настройки охлаждения не изменены.
-- Повторить configure с прежними зафиксированными коммитами, затем build с fan_reviewed. Старый runner не сохранил готовый образ.
+- В v4.6 компиляция и создание SYSUPGRADE завершились; финальная проверка не нашла профильный manifest. Старый runner не сохранил готовый образ.
 - Полная компиляция новой версии пока не выполнялась.
+
+## Исправление v4.7
+
+В журнале реального запуска v4.6 созданы `immortalwrt-mediatek-filogic-huasifei_wh3000-pro-squashfs-sysupgrade.bin` и общий `immortalwrt-mediatek-filogic.manifest`. Ошибка `No unique profile-specific manifest` возникла после `make`, а не при компиляции.
+
+- Образ копируется в `output/candidate` сразу после компиляции, до чтения manifest и остальных проверок. Дополнительный шаг Actions пытается сохранить его и после ошибки предыдущих этапов, если файл уже существует. При неудачной проверке/публикации скачивается отдельный артефакт `WH3000-Pro-UNVERIFIED-do-not-flash`; не прошивать его до анализа.
+- Основной manifest извлекается из `usr/lib/opkg/status` внутри SquashFS конкретного SYSUPGRADE. Общий или профильный manifest OpenWrt используется только для сравнения, его отсутствие не блокирует проверку.
+- Все ранее согласованные проверки пакетов, исключений, версий AWG/SSClash, метаданных и Fancontrol сохранены. Нет подмены фактического manifest списком из лога.
+- `manifest-audit.json` показывает отличия от manifest OpenWrt; `device-tree.diff` — полный текстовый diff DTB после декомпиляции; `thermal-audit.json` подтверждает наличие обоих DT и файлов Fancontrol; `fan-text.diff` и хэши показывают отличия настроек/бинарника. Неполное извлечение данных охлаждения останавливает публикацию проверенного образа, кандидат сохраняется. Само охлаждение не изменялось.
+- Поскольку изменения затрагивают только обработку результата сборки, можно сразу запустить `build` с прежними параметрами и `fan_reviewed=true`. Новый configure необязателен. Основные SHA использовать из прежнего запуска; feeds заново разрешаются, поэтому полностью воспроизводимая компиляция пока не гарантируется.
+- Предыдущий журнал восстановил 510 записей установки, на них проверки config, обязательных пакетов и сравнения с эталоном прошли. Это не заменяет проверку реального нового BIN. Локальные тесты используют синтетические образы/данные; новый полный запуск GitHub Actions ещё не выполнен.

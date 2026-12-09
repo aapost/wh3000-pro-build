@@ -87,8 +87,13 @@ def inspect(image, out, scratch, reference=True):
         # Use the image number from the FIT listing. Do not copy it into the new firmware.
         idx=m[1]; dtb=scratch/f'fit-{idx}.dtb'
         p=subprocess.run(['dumpimage','-T','flat_dt','-p',idx,'-o',str(dtb),str(kernel)],capture_output=True)
-        if p.returncode==0:
-            subprocess.run(['dtc','-I','dtb','-O','dts','-o',str(out/f'fit-{idx}.dts'),str(dtb)],capture_output=True)
+        with (out/'fit-extraction.log').open('a') as report:
+            report.write(f'dumpimage index {idx}: {p.returncode}\\n'+p.stderr.decode(errors='replace')+'\\n')
+            if p.returncode==0:
+                q = subprocess.run(['dtc','-I','dtb','-O','dts','-o',str(out/f'fit-{idx}.dts'),str(dtb)],capture_output=True)
+                report.write(f'dtc index {idx}: {q.returncode}\\n'+q.stderr.decode(errors='replace')+'\\n')
+                if q.returncode != 0:
+                    (out/f'fit-{idx}.dts').unlink(missing_ok=True)
     print(f'Inspected {len(versions)} packages; kernel {versions["kernel"]}; fan {versions["luci-app-fancontrol"]}')
 
 def acquire(a):

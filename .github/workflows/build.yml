@@ -1,4 +1,4 @@
-name: WH3000 Pro eMMC - fildunsky reference v4.6 QMI-MBIM SMS
+name: WH3000 Pro eMMC - fildunsky reference v4.7 QMI-MBIM SMS
 on:
   workflow_dispatch:
     inputs:
@@ -103,6 +103,11 @@ jobs:
           CONFIG_ONLY: ${{ inputs.mode == 'configure' && '1' || '0' }}
           JOBS: '2'
         run: bash build.sh 2>&1 | tee output/resolve-or-build.log
+      - name: Preserve candidate even after an early build failure
+        if: always() && inputs.mode == 'build'
+        shell: bash
+        run: |
+          bash save-candidate.sh work/src/bin/targets/mediatek/filogic output 2>&1 | tee output/candidate-recovery.log
       - name: Record step outcomes
         if: always()
         shell: bash
@@ -117,6 +122,22 @@ jobs:
         run: |
           mkdir -p output
           printf '%s\n' "smoke=$SMOKE" "inputs=$INPUTS_CHECK" "disk=$DISK" "reference_deps=$REF_DEPS" "acquire=$ACQUIRE" "build_deps=$BUILD_DEPS" "resolve=$RESOLVE" | tee output/step-outcomes.txt
+      - name: Firmware (not hardware tested)
+        if: success() && inputs.mode == 'build'
+        uses: actions/upload-artifact@v4
+        with:
+          name: WH3000-Pro-eMMC-firmware
+          path: output/firmware/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Unverified candidate for diagnosis only
+        if: always() && failure() && inputs.mode == 'build'
+        uses: actions/upload-artifact@v4
+        with:
+          name: WH3000-Pro-UNVERIFIED-do-not-flash
+          path: output/candidate/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Configuration and reference diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -133,19 +154,3 @@ jobs:
             output/*.manifest
           if-no-files-found: warn
           retention-days: 14
-      - name: Firmware (not hardware tested)
-        if: success() && inputs.mode == 'build'
-        uses: actions/upload-artifact@v4
-        with:
-          name: WH3000-Pro-eMMC-firmware
-          path: output/firmware/
-          if-no-files-found: error
-          retention-days: 14
-      - name: Unverified candidate for diagnosis only
-        if: failure() && inputs.mode == 'build'
-        uses: actions/upload-artifact@v4
-        with:
-          name: WH3000-Pro-UNVERIFIED-do-not-flash
-          path: output/candidate/
-          if-no-files-found: ignore
-          retention-days: 7

@@ -114,41 +114,42 @@ if ! make -j"$JOBS" V=s; then
   make -j1 V=s
 fi
 DEST=bin/targets/mediatek/filogic
+# Preserve the image BEFORE manifest lookup or any validation.
+bash "$HERE/save-candidate.sh" "$DEST" "$OUT"
 shopt -s nullglob
-images=("$DEST"/*huasifei_wh3000-pro*sysupgrade.bin)
+images=("$DEST"/*-huasifei_wh3000-pro-squashfs-sysupgrade.bin)
 [[ ${#images[@]} == 1 ]] || { echo 'Expected exactly one WH3000 Pro eMMC sysupgrade image'; exit 1; }
-# Match exact profile, not a future similarly named device.
-[[ $(basename "${images[0]}") == *huasifei_wh3000-pro-squashfs-sysupgrade.bin ]] || { echo 'Unexpected image filename'; exit 1; }
-manifest=("$DEST"/*huasifei_wh3000-pro.manifest)
-if [[ ${#manifest[@]} == 0 ]]; then manifest=("$DEST"/*huasifei_wh3000-pro*.manifest); fi
-
-[[ ${#manifest[@]} == 1 ]] || { echo 'No unique profile-specific manifest'; exit 1; }
-cp "${manifest[0]}" "$OUT/candidate.manifest"
-# Retain a separately labelled, unverified candidate if final validation fails.
-mkdir -p "$OUT/candidate"
-cp "${images[0]}" "${manifest[0]}" "$OUT/candidate/"
-printf '%s\n' 'UNVERIFIED: do not flash; final validation has not passed.' > "$OUT/candidate/DO-NOT-FLASH.txt"
-python3 "$HERE/check.py" manifest "${manifest[0]}" "$REQUESTED" "$OUT/fancontrol-source.json"
-python3 "$HERE/merge-reference.py" compare "$REFERENCE/reference.manifest" "${manifest[0]}" "$HERE/reference-exclusions.txt" "$OUT/reference-diff.json"
+image="${images[0]}"
+# Validate embedded metadata; never modify the candidate image.
+staging_dir/host/bin/fwtool -i "$OUT/image-metadata.json" "$image"
+python3 "$HERE/check-image.py" "$image" "$OUT/image-metadata.json"
+# The opkg status inside this exact SquashFS is authoritative. OpenWrt
+# may produce a target-wide manifest even with a per-device rootfs.
+python3 "$HERE/baseline.py" inspect "$image" "$OUT/new-image-audit" "$WORK/new-image-audit"
+manifest="$OUT/new-image-audit/reference.manifest"
+cp "$manifest" "$OUT/candidate.manifest"
+cp "$manifest" "$OUT/candidate/actual-image.manifest"
+python3 "$HERE/audit-output.py" "$DEST" "$manifest" "$REFERENCE" "$OUT/new-image-audit" "$OUT"
+python3 "$HERE/check.py" manifest "$manifest" "$REQUESTED" "$OUT/fancontrol-source.json"
+python3 "$HERE/merge-reference.py" compare "$REFERENCE/reference.manifest" "$manifest" "$HERE/reference-exclusions.txt" "$OUT/reference-diff.json"
 # Compare effective fan files in both images before labeling output as verified.
-python3 "$HERE/baseline.py" inspect "${images[0]}" "$OUT/new-image-audit" "$WORK/new-image-audit"
 rc=0
 diff -ru "$REFERENCE/fan" "$OUT/new-image-audit/fan" > "$OUT/fan-text.diff" || rc=$?
 [[ $rc -le 1 ]] || exit "$rc"
-# Text changes are reported; the operator must check these before flashing.
-# Only expose firmware after package checks, and do not distribute bootloaders.
-# Validate actual image metadata and sysupgrade payload before publishing.
-staging_dir/host/bin/fwtool -i "$OUT/image-metadata.json" "${images[0]}"
-python3 "$HERE/check-image.py" "${images[0]}" "$OUT/image-metadata.json"
+# Package and image checks are not a hardware test. Cooling differences
+# are reported, not automatically patched or accepted as equivalent.
 mkdir -p "$OUT/firmware"
-cp "${images[0]}" "${manifest[0]}" "$OUT/firmware/"
+cp "$image" "$OUT/firmware/"
+cp "$manifest" "$OUT/firmware/$(basename "$image" -squashfs-sysupgrade.bin).manifest"
 cp "$OUT/fancontrol-source.json" "$OUT/source-lock.txt" "$OUT/resolved.config" "$OUT/image-metadata.json" "$OUT/device-profile.log" "$OUT/native-fan-source.log" "$OUT/firmware/"
 cp "$REQUESTED" "$OUT/firmware/requested-packages.txt"
 cp "$REFERENCE/reference-lock.json" "$REFERENCE/reference.manifest" "$OUT/reference-diff.json" "$OUT/fan-text.diff" "$HERE/reference-exclusions.txt" "$OUT/firmware/"
+cp "$OUT/manifest-audit.json" "$OUT/device-tree.diff" "$OUT/thermal-audit.json" "$OUT/firmware/"
 cp "$REFERENCE/fan-hashes.json" "$OUT/firmware/reference-fan-hashes.json"
 cp "$OUT/new-image-audit/fan-hashes.json" "$OUT/firmware/new-fan-hashes.json"
-printf '%s\n' 'Package/image checks only. Compare fan-text.diff and fan hashes; hardware and thermal compatibility not verified.' > "$OUT/firmware/READ-BEFORE-FLASH.txt"
+printf '%s\n' 'Package/image checks only. Compare fan-text.diff, device-tree.diff, thermal-audit.json and fan hashes; hardware and thermal compatibility not verified.' > "$OUT/firmware/READ-BEFORE-FLASH.txt"
 for f in "$DEST"/profiles.json "$DEST"/version.buildinfo "$DEST"/feeds.buildinfo; do [[ -f $f ]] && cp "$f" "$OUT/firmware/"; done
 (cd "$OUT/firmware"; sha256sum -- * > ../SHA256SUMS; mv ../SHA256SUMS .)
-rm -rf "$OUT/candidate"
-echo 'Firmware compiled and package manifest verified; hardware test still required.'
+# Keep the raw candidate until artifact publication is complete. Workflow
+# uploads it separately only if a later step fails.
+echo 'Firmware compiled and embedded package manifest verified; hardware test still required.'
