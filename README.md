@@ -1,4 +1,4 @@
-# WH3000 Pro eMMC — PadavanOnly / fildunsky reference v4.5
+# WH3000 Pro eMMC — PadavanOnly / fildunsky reference v4.6
 
 Это сценарий пересборки, а не готовый BIN. Используется актуальный код PadavanOnly `openwrt-24.10-6.6` и список установленных пакетов из выбранного эталонного образа fildunsky. Никакие бинарники, модули ядра, DTB, пользовательские настройки, пароли или скрипты из эталонной прошивки не устанавливаются автоматически. Полное совпадение исходной конфигурации и тепловой политики пока не подтверждено.
 
@@ -19,7 +19,7 @@
 cd /c/wh3000-build
 rm -f prepare-fan.py audit-fildunsky.sh
 git add -A
-git commit -m "WH3000 reference-based PadavanOnly v4.5"
+git commit -m "WH3000 reference-based PadavanOnly v4.6"
 git push origin main
 ```
 
@@ -28,14 +28,14 @@ git push origin main
 ```bash
 git init -b main
 git add .
-git commit -m "WH3000 reference-based PadavanOnly v4.5"
+git commit -m "WH3000 reference-based PadavanOnly v4.6"
 git remote add origin https://github.com/aapost/wh3000-pro-build.git
 git push -u origin main
 ```
 
 ## 2. Этап discover — получение точного эталона
 
-Открой https://github.com/aapost/wh3000-pro-build/actions и выбери `WH3000 Pro eMMC - fildunsky reference v4.5` → Run workflow.
+Открой https://github.com/aapost/wh3000-pro-build/actions и выбери `WH3000 Pro eMMC - fildunsky reference v4.6` → Run workflow.
 
 - mode: `discover`
 - family: `usb` (или `home`, если именно такой образ был установлен)
@@ -120,3 +120,11 @@ sysupgrade -n /tmp/firmware.bin
 В журнал `native-fan-source.log` добавлены файлы штатного `package/fancontrol`, если они присутствуют в текущих исходниках. Охлаждение не изменялось. Метаданные сохраняются до проверки конфигурации, чтобы не потерять их при ошибке.
 
 Повторить configure, не build. Для воспроизведения предыдущего запуска можно указать base_ref=ec9ef10efc65da1e6d1de4e2c043c0e13d08eed8 и awg_ref=d47144d8be1cb8cd387464d46461cfa87f2127d5; feeds по-прежнему разрешаются заново.
+
+## Исправление v4.6
+
+- Оставлен nano-full, как в USB-эталоне fildunsky. Обычный nano и nano-plus запрещены в .config и manifest: конфликт /usr/bin/nano при package/install.
+- Восстановление libruby3.3 через рецепт libruby с проверкой ABI 3.3 по метаданным и проверкой установленного имени в финальном manifest.
+- Остальные исключения, драйверы и настройки охлаждения не изменены.
+- Повторить configure с прежними зафиксированными коммитами, затем build с fan_reviewed. Старый runner не сохранил готовый образ.
+- Полная компиляция новой версии пока не выполнялась.

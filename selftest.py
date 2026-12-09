@@ -249,3 +249,35 @@ assert not excluded_service('comgt')
 assert not excluded_service('chat')
 assert all(excluded_service(p) for p in ('comgt-ncm','comgt-directip','luci-proto-3g'))
 print('v4.5 SMS comgt dependency regression passed.')
+
+# v4.6: rootfs file collision and standalone ABI library observed in v4.5 build log.
+assert excluded_service('nano') and excluded_service('nano-plus')
+assert not excluded_service('nano-full')
+assert 'nano-full' in (root/'packages.txt').read_text().splitlines()
+from package_policy import installed_name_present
+assert installed_name_present('libruby', {'libruby3.3':'3.3.14-r2'})
+assert not installed_name_present('libruby', {'libruby3.4':'3.4.0-r1'})
+with tempfile.TemporaryDirectory() as td:
+    t=Path(td)
+    ref=t/'ref'; ref.write_text('nano-full - 8.6-r1\nlibruby3.3 - 3.3.9-r1\n')
+    info=t/'info'; info.write_text('Package: nano-full\nPackage: nano\nPackage: nano-plus\nPackage: libruby\nABI-Version: 3.3\n')
+    must=t/'must'; must.write_text('nano-full\n')
+    exc=t/'exc'; exc.write_text('')
+    req=t/'req'; report=t/'report'
+    local_test('merge-reference.py','merge',ref,info,must,exc,req,report)
+    assert set(req.read_text().split())=={'nano-full','libruby'}
+    assert json.loads(report.read_text())['recipe_aliases']=={'libruby3.3':'libruby'}
+    info.write_text(info.read_text().replace('ABI-Version: 3.3','ABI-Version: 3.4'))
+    local_test('merge-reference.py','merge',ref,info,must,exc,req,report,ok=False)
+    base=t/'base'; base.write_text('CONFIG_PACKAGE_nano=y\nCONFIG_PACKAGE_nano-plus=y\n')
+    cfg=t/'config'
+    local_test('configure.py',base,root/'packages.txt',cfg)
+    clean=cfg.read_text()
+    assert 'CONFIG_PACKAGE_nano-full=y' in clean
+    for p in ('nano','nano-plus'):
+        assert '# CONFIG_PACKAGE_'+p+' is not set' in clean
+        cfg.write_text(clean.replace('# CONFIG_PACKAGE_'+p+' is not set','CONFIG_PACKAGE_'+p+'=y'))
+        local_test('check.py','config',cfg,root/'packages.txt',ok=False)
+    cfg.write_text(clean)
+    local_test('check.py','config',cfg,root/'packages.txt')
+print('v4.6 nano collision and libruby ABI regression tests passed.')

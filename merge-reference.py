@@ -24,6 +24,15 @@ def merge(ref, info, required, exclusions, output, report):
         requested.remove('jansson4')
         requested.add('jansson')
         aliases['jansson4'] = 'jansson'
+    # The reference also contains a standalone Ruby library, with no consumer
+    # selecting it automatically. Require the exact ABI recorded in metadata.
+    if 'libruby3.3' in requested and 'libruby3.3' not in recipes and 'libruby' in recipes:
+        ruby_records = re.findall(r'^Package: libruby\n(.*?)(?=^Package: |^Source-Makefile: |\Z)', info.read_text(), re.M | re.S)
+        if len(ruby_records) != 1 or not re.search(r'^ABI-Version: 3\.3$', ruby_records[0], re.M):
+            raise SystemExit('Reference libruby3.3 requires verified ABI 3.3')
+        requested.remove('libruby3.3')
+        requested.add('libruby')
+        aliases['libruby3.3'] = 'libruby'
     # ABI-versioned libraries are selected by consumers, not by their binary package names.
     # They are not discarded: report exact baseline names missing at final comparison.
     auto={p for p in requested-recipes if p.startswith('lib') and re.search(r'\d',p) and p not in must}

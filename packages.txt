@@ -46,3 +46,4 @@ ca-bundle
 sms-tool
 luci-app-sms-tool-js
 comgt
+nano-full

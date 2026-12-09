@@ -13,6 +13,8 @@ REMOVED = frozenset({'nikki', 'travelmate', 'bandix', 'wrtbwmon',
     'luci-proto-3g', 'luci-proto-wwan', 'luci-proto-wwand',
     'luci-app-3ginfo-lite', '3ginfo-lite', 'luci-app-modemband', 'modemband',
     'luci-app-atinout',
+    # The USB reference uses nano-full; all nano variants own /usr/bin/nano.
+    'nano', 'nano-plus',
     'qmi-utils', 'mbim-utils', 'pcscd', 'libpcsclite',
     'kmod-usb-net-huawei-cdc-ncm', 'kmod-usb-net-sierrawireless',
     'kmod-usb-serial-sierrawireless'})
@@ -33,7 +35,6 @@ def excluded_symbol(symbol):
             (symbol.startswith('CONFIG_PACKAGE_') and
              excluded_service(symbol.removeprefix('CONFIG_PACKAGE_'))))
 
-# OpenWrt uses an ABI-suffixed installed name for the jansson recipe.
-# Limit the alias to this exact verified library, not arbitrary package names.
+# Exact verified ABI-suffixed binary names; do not guess arbitrary aliases.
 def installed_name_present(name, installed):
-    return name in installed or (name == 'jansson' and 'jansson4' in installed)
+    return name in installed or (name == 'jansson' and 'jansson4' in installed) or (name == 'libruby' and 'libruby3.3' in installed)
